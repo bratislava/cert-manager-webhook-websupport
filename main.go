@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -24,8 +23,12 @@ var log = logf.Log.WithName("websupport-solver")
 var GroupName = os.Getenv("GROUP_NAME")
 
 func splitDomain(domain string) (string, string) {
-	parts := strings.Split(strings.TrimSuffix(domain, "."), ".")
+	trimmed := strings.TrimSuffix(domain, ".")
+	parts := strings.Split(trimmed, ".")
 	lens := len(parts)
+	if lens < 2 {
+		return trimmed, ""
+	}
 	return strings.Join(parts[lens-2:], "."), strings.Join(parts[:lens-2], ".")
 }
 
@@ -55,7 +58,8 @@ type webSupportDNSProviderSolver struct {
 	// 3. uncomment the relevant code in the Initialize method below
 	// 4. ensure your webhook's service account has the required RBAC role
 	//    assigned to it for interacting with the Kubernetes APIs you need.
-	client *kubernetes.Clientset
+	client     kubernetes.Interface
+	apiBaseURL string
 }
 
 // customDNSProviderConfig is a structure that is used to decode into when
@@ -108,6 +112,7 @@ func (c *webSupportDNSProviderSolver) Present(ch *v1alpha1.ChallengeRequest) err
 	client := websupport.NewClient(&websupport.Config{
 		ApiKey:    cfg.ApiKey,
 		ApiSecret: cfg.ApiSecret,
+		BaseUrl:   c.apiBaseURL,
 	})
 
 	log.Info(fmt.Sprintf("Attempting to create record for '%s' with content '%s'", ch.ResolvedFQDN, string(ch.Key)))
@@ -118,11 +123,6 @@ func (c *webSupportDNSProviderSolver) Present(ch *v1alpha1.ChallengeRequest) err
 		Content: string(ch.Key),
 		Ttl:     600,
 	})
-	if err != nil && errors.As(err, &websupport.WebsupportError{}) {
-		// Most likely the record already exists. Just skip as we should
-		// tolerate being called multiple times
-		return nil
-	}
 	return err
 }
 
@@ -141,6 +141,7 @@ func (c *webSupportDNSProviderSolver) CleanUp(ch *v1alpha1.ChallengeRequest) err
 	client := websupport.NewClient(&websupport.Config{
 		ApiKey:    cfg.ApiKey,
 		ApiSecret: cfg.ApiSecret,
+		BaseUrl:   c.apiBaseURL,
 	})
 
 	log.Info(fmt.Sprintf("Attempting to delete record '%s' with content '%s'", ch.ResolvedFQDN, string(ch.Key)))
@@ -185,6 +186,9 @@ func (c *webSupportDNSProviderSolver) loadConfig(ch *v1alpha1.ChallengeRequest) 
 
 	// try fill from secret if defined
 	if cfg.APIKeySecretRef.Name != "" {
+		if c.client == nil {
+			return cfg, fmt.Errorf("kubernetes client is not initialized")
+		}
 		namespace := ch.ResourceNamespace
 		secretName := cfg.APIKeySecretRef.Name
 
