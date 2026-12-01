@@ -8,7 +8,12 @@ env:
   IMAGE_NAME: ${{ vars.HARBOR_REGISTRY }}/${{ vars.HARBOR_NAMESPACE }}/${{ github.event.repository.name }}
   IMAGE_TAG: ${{ github.ref_name }}
 jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

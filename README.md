@@ -118,21 +118,20 @@ metadata:
 
 ## Running the test suite
 
-**:orange_book: Currently, we do not have automated testing, and running the test will just run the [example one](https://github.com/cert-manager/webhook-example). But we are always looking for contribution so please feel free to contribute :smile:.**
-
-All DNS providers **must** run the DNS01 provider conformance testing suite,
-else they will have undetermined behaviour when used with cert-manager.
-
-**It is essential that you configure and run the test suite when creating a
-DNS01 webhook.**
-
-An example Go test file has been provided in [main_test.go](https://github.com/cert-manager/webhook-example/blob/master/main_test.go).
-
-You can run the test suite with:
+Run the fast unit tests (covering `websupport/client.go` and the webhook solver in `main_test.go`) without any external binaries:
 
 ```bash
-$ TEST_ZONE_NAME=example.com. make test
+go test -v -race ./...
 ```
 
-The example file has a number of areas you must fill in and replace with your
-own options in order for tests to pass.
+Run the full test suite, including the cert-manager DNS-01 conformance suite (`Basic` + `Extended` with a self-contained mock Websupport REST API and local DNS server):
+
+```bash
+make test
+```
+
+To run the conformance suite against a live Websupport DNS zone instead of the local mock, configure `testdata/websupport-solver/` with your secret manifest and run:
+
+```bash
+TEST_ZONE_NAME=example.com. make test
+```
